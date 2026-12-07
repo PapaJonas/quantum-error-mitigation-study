@@ -12,6 +12,14 @@ only, full run provenance recorded).
 
 Usage:
     uv run experiments/real_device_validation.py --backend ibm_fez
+    uv run experiments/real_device_validation.py --backend ibm_fez --zne --seeds 10 18 3 6
+    uv run experiments/real_device_validation.py --backend fake_fez --zne   # local dry run
+
+--zne adds folded copies of every circuit (noise scale 3 and 5, see
+experiments/zne_baseline.py) so ZNE can be compared with ML on hardware.
+--seeds lets you add more circuits (for example validation seeds 3 and 6 as
+real calibration examples). A backend name starting with "fake_" runs
+locally on the packaged snapshot, with no IBM account needed.
 """
 
 import argparse
@@ -23,9 +31,11 @@ from pathlib import Path
 from qiskit.quantum_info import SparsePauliOp, Statevector
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
 from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler
+from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect_data import make_circuit  # noqa: E402
+from zne_baseline import extrapolate, fold  # noqa: E402
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "results" / "real_device"
@@ -38,23 +48,26 @@ SHOTS = 1024
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--backend", default="ibm_fez")
+    parser.add_argument("--seeds", type=int, nargs="+", default=list(TEST_SEEDS))
+    parser.add_argument("--zne", action="store_true")
     args = parser.parse_args()
     backend_name = args.backend
+    scales = (1, 3, 5) if args.zne else (1,)
 
-    service = QiskitRuntimeService()
-    backend = service.backend(backend_name)
+    if backend_name.startswith("fake_"):
+        backend = FakeProviderForBackendV2().backend(backend_name)
+    else:
+        backend = QiskitRuntimeService().backend(backend_name)
     properties = backend.properties()
 
-    specs = [(qubits, layers, seed) for qubits in QUBITS for layers in LAYERS for seed in TEST_SEEDS]
+    specs = [(qubits, layers, seed) for qubits in QUBITS for layers in LAYERS for seed in args.seeds]
 
     circuits, idealvals, features_list = [], [], []
     for qubits, layers, seed in specs:
         circuit, features = make_circuit(qubits, layers, seed)
         observable = SparsePauliOp("I" * (qubits - 1) + "Z")
         ideal = float(Statevector.from_instruction(circuit).expectation_value(observable).real)
-        measured = circuit.copy()
-        measured.measure_all()
-        circuits.append(measured)
+        circuits.extend(fold(circuit, scale) for scale in scales)
         idealvals.append(ideal)
         features_list.append(features)
 
@@ -72,13 +85,19 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     rows = []
     for index, (qubits, layers, seed) in enumerate(specs):
-        pub_result = result[index]
-        counts = pub_result.data.meas.get_counts()
-        total = sum(counts.values())
-        assert total == SHOTS
-        z0_ones = sum(count for bits, count in counts.items() if bits[-1] == "1")
-        noisy = 1 - 2 * z0_ones / SHOTS
+        values, ones = [], []
+        for j in range(len(scales)):
+            counts = result[len(scales) * index + j].data.meas.get_counts()
+            assert sum(counts.values()) == SHOTS
+            ones.append(sum(count for bits, count in counts.items() if bits[-1] == "1"))
+            values.append(1 - 2 * ones[-1] / SHOTS)
+        z0_ones, noisy = ones[0], values[0]
         ideal = idealvals[index]
+        zne = {}
+        if args.zne:
+            linear, richardson = extrapolate(values)
+            zne = {"z0_scale3": values[1], "z0_scale5": values[2],
+                   "zne_linear": linear, "zne_richardson": richardson}
         rows.append({
             "circuit_id": f"q{qubits}_l{layers}_s{seed:02d}",
             "qubits": qubits, "layers": layers, "seed": seed,
@@ -92,21 +111,25 @@ def main():
             "ideal_z0": ideal,
             "noisy_z0": noisy,
             "delta": ideal - noisy,
+            **zne,
         })
 
-    csv_path = OUTPUT / f"real_device_test_results_{backend_name}.csv"
+    suffix = "" if (list(args.seeds) == list(TEST_SEEDS) and not args.zne) else "_" + "_".join(
+        [f"s{seed}" for seed in args.seeds] + (["zne"] if args.zne else []))
+    csv_path = OUTPUT / f"real_device_test_results_{backend_name}{suffix}.csv"
     with csv_path.open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys(), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
-    manifest_path = OUTPUT / f"manifest_{backend_name}.json"
+    manifest_path = OUTPUT / f"manifest_{backend_name}{suffix}.json"
     manifest = {
         "backend": backend_name,
         "job_id": job.job_id(),
         "qubits": list(QUBITS),
         "layers": list(LAYERS),
-        "test_seeds": list(TEST_SEEDS),
+        "seeds": list(args.seeds),
+        "zne_scales": list(scales),
         "shots": SHOTS,
         "n_circuits": len(rows),
     }

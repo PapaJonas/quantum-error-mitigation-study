@@ -1,0 +1,46 @@
+group,metric,n,median_ms,mean_ms
+ml_inference,Random Forest: single row predict,200,6.16631,6.21435
+ml_inference,"Random Forest: batch of 180, per row",50,0.04466,0.04471
+ml_inference,XGBoost: single row predict,200,0.70337,0.74715
+ml_inference,"XGBoost: batch of 180, per row",50,0.00495,0.00513
+ml_inference,Small MLP: single row predict,200,0.62000,0.62475
+ml_inference,"Small MLP: batch of 180, per row",50,0.00365,0.00370
+ml_training,"Random Forest: fit on 1440 train rows (s, not ms)",1,0.41875,0.41875
+ml_training,"XGBoost: fit on 1440 train rows (s, not ms)",1,0.17175,0.17175
+ml_training,"Small MLP: fit on 1440 train rows (s, not ms)",1,0.12965,0.12965
+zne_simulation,all profiles: simulate 1 circuit (x1),180,1.59973,4.33682
+zne_simulation,all profiles: simulate 3 folded circuits (x1+x3+x5),180,11.30356,24.02310
+zne_simulation,all profiles: transpile 1 circuit (x1),180,8.67206,7.44032
+zne_simulation,all profiles: transpile 3 folded circuits,180,26.11296,21.98362
+zne_simulation,amplitude_damping_high: simulate 1 circuit (x1),24,1.24652,3.09902
+zne_simulation,amplitude_damping_high: simulate 3 folded circuits (x1+x3+x5),24,8.74121,23.12123
+zne_simulation,amplitude_damping_high: transpile 1 circuit (x1),24,8.76958,10.62165
+zne_simulation,amplitude_damping_high: transpile 3 folded circuits,24,26.40394,28.25484
+zne_simulation,amplitude_damping_low: simulate 1 circuit (x1),24,1.31756,3.04288
+zne_simulation,amplitude_damping_low: simulate 3 folded circuits (x1+x3+x5),24,8.95237,22.70339
+zne_simulation,amplitude_damping_low: transpile 1 circuit (x1),24,8.67790,8.71541
+zne_simulation,amplitude_damping_low: transpile 3 folded circuits,24,26.09975,26.15684
+zne_simulation,depolarizing_high: simulate 1 circuit (x1),24,1.33265,3.13178
+zne_simulation,depolarizing_high: simulate 3 folded circuits (x1+x3+x5),24,8.96310,23.01497
+zne_simulation,depolarizing_high: transpile 1 circuit (x1),24,8.65458,8.69192
+zne_simulation,depolarizing_high: transpile 3 folded circuits,24,25.96421,26.17697
+zne_simulation,depolarizing_low: simulate 1 circuit (x1),24,1.43381,3.21057
+zne_simulation,depolarizing_low: simulate 3 folded circuits (x1+x3+x5),24,8.96756,23.26811
+zne_simulation,depolarizing_low: transpile 1 circuit (x1),24,8.68929,8.72091
+zne_simulation,depolarizing_low: transpile 3 folded circuits,24,26.15029,26.28989
+zne_simulation,fake_lagos: simulate 1 circuit (x1),18,12.82006,14.00061
+zne_simulation,fake_lagos: simulate 3 folded circuits (x1+x3+x5),18,41.92002,56.03700
+zne_simulation,fake_lagos: transpile 1 circuit (x1),18,1.11500,1.09329
+zne_simulation,fake_lagos: transpile 3 folded circuits,18,3.56183,3.49693
+zne_simulation,fake_nairobi: simulate 1 circuit (x1),18,8.12329,8.79644
+zne_simulation,fake_nairobi: simulate 3 folded circuits (x1+x3+x5),18,27.90619,38.11773
+zne_simulation,fake_nairobi: transpile 1 circuit (x1),18,1.03735,1.04623
+zne_simulation,fake_nairobi: transpile 3 folded circuits,18,3.40885,3.42727
+zne_simulation,readout_flip_high: simulate 1 circuit (x1),24,1.39638,1.43480
+zne_simulation,readout_flip_high: simulate 3 folded circuits (x1+x3+x5),24,6.88635,8.67362
+zne_simulation,readout_flip_high: transpile 1 circuit (x1),24,8.69631,8.71264
+zne_simulation,readout_flip_high: transpile 3 folded circuits,24,26.34725,26.34874
+zne_simulation,readout_flip_low: simulate 1 circuit (x1),24,1.27685,1.50932
+zne_simulation,readout_flip_low: simulate 3 folded circuits (x1+x3+x5),24,6.77467,8.77587
+zne_simulation,readout_flip_low: transpile 1 circuit (x1),24,8.71281,8.73521
+zne_simulation,readout_flip_low: transpile 3 folded circuits,24,26.45373,26.45671
