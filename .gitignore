@@ -13,3 +13,6 @@ wheels/
 .DS_Store
 .ipynb_checkpoints/
 code_memory.db*
+
+# Code graph
+graphify-out/

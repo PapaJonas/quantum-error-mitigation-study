@@ -1,0 +1,33 @@
+check,value
+noise-free exact folded Z0 equals ideal (max abs diff),0.000000
+"noise-free sampled Z0 vs ideal, scale 1: mean abs diff",0.019490
+"noise-free sampled Z0 vs ideal, scale 1: max abs diff in sigma",1.925773
+"noise-free sampled Z0 vs ideal, scale 3: mean abs diff",0.021184
+"noise-free sampled Z0 vs ideal, scale 3: max abs diff in sigma",1.588938
+"noise-free sampled Z0 vs ideal, scale 5: mean abs diff",0.017911
+"noise-free sampled Z0 vs ideal, scale 5: max abs diff in sigma",2.297265
+"noise-free spread across scales (max-min), max over circuits",0.103516
+"gates count ratio x3 vs x1, manual profiles (no routing), min",3.000000
+"gates count ratio x3 vs x1, manual profiles (no routing), median",3.000000
+"gates count ratio x3 vs x1, manual profiles (no routing), max",3.000000
+"cx count ratio x3 vs x1, manual profiles (no routing), min",3.000000
+"cx count ratio x3 vs x1, manual profiles (no routing), median",3.000000
+"cx count ratio x3 vs x1, manual profiles (no routing), max",3.000000
+"gates count ratio x5 vs x1, manual profiles (no routing), min",5.000000
+"gates count ratio x5 vs x1, manual profiles (no routing), median",5.000000
+"gates count ratio x5 vs x1, manual profiles (no routing), max",5.000000
+"cx count ratio x5 vs x1, manual profiles (no routing), min",5.000000
+"cx count ratio x5 vs x1, manual profiles (no routing), median",5.000000
+"cx count ratio x5 vs x1, manual profiles (no routing), max",5.000000
+"gates count ratio x3 vs x1, fake backends (with SWAP routing), min",2.927711
+"gates count ratio x3 vs x1, fake backends (with SWAP routing), median",3.000000
+"gates count ratio x3 vs x1, fake backends (with SWAP routing), max",3.055556
+"cx count ratio x3 vs x1, fake backends (with SWAP routing), min",2.454545
+"cx count ratio x3 vs x1, fake backends (with SWAP routing), median",3.000000
+"cx count ratio x3 vs x1, fake backends (with SWAP routing), max",3.500000
+"gates count ratio x5 vs x1, fake backends (with SWAP routing), min",4.855422
+"gates count ratio x5 vs x1, fake backends (with SWAP routing), median",5.000000
+"gates count ratio x5 vs x1, fake backends (with SWAP routing), max",5.055556
+"cx count ratio x5 vs x1, fake backends (with SWAP routing), min",3.909091
+"cx count ratio x5 vs x1, fake backends (with SWAP routing), median",5.000000
+"cx count ratio x5 vs x1, fake backends (with SWAP routing), max",5.500000
