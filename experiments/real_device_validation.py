@@ -1,31 +1,34 @@
-"""Run the full fixed test-seed circuit set on real IBM Quantum hardware and
-compare against the exact Statevector ground truth.
+"""Run the benchmark circuits on a real IBM Quantum device (or a local fake one).
 
-Scope: every (qubits, layers, seed) combination already used as the held-out
-test split of data/synthetic_expectations.csv (seeds 10 and 18, from
-data/manifest.json split_seeds.test) -- 24 circuits total, directly
-comparable to the simulated test-set evaluation already in
-notebooks/eda_baseline_models.ipynb. This does not feed the training data --
-it is a separate, explicitly labeled real-hardware check, per
-data/README.md's "Пізніше: дані реального пристрою" protocol (test seeds
-only, full run provenance recorded).
+Default run = what we need for the final results, in one job:
+  * test seeds 10 and 18 (the same 24 test circuits as before), and
+  * validation seeds 3 and 6 (24 more circuits, used as real calibration
+    examples, never as test),
+  * each at noise scale 1, 3 and 5 (global folding) so ZNE can be compared
+    with ML on hardware.
+That is 48 circuits x 3 scales = 144 circuits, 1024 shots each.
+
+The exact reference value is computed classically (Statevector). Seeds come
+from data/manifest.json, so device rows stay comparable with the simulation.
 
 Usage:
-    uv run experiments/real_device_validation.py --backend ibm_fez
-    uv run experiments/real_device_validation.py --backend ibm_fez --zne --seeds 10 18 3 6
-    uv run experiments/real_device_validation.py --backend fake_fez --zne   # local dry run
+    uv run --group analysis experiments/ibm_setup.py                         # once, with the new key
+    uv run --group analysis experiments/real_device_validation.py            # least busy device, asks before sending
+    uv run --group analysis experiments/real_device_validation.py --backend ibm_fez --yes
+    uv run --group analysis experiments/real_device_validation.py --backend fake_fez   # local dry run, no account
+    uv run --group analysis experiments/analyze_real_device.py         # then recompute results
 
---zne adds folded copies of every circuit (noise scale 3 and 5, see
-experiments/zne_baseline.py) so ZNE can be compared with ML on hardware.
---seeds lets you add more circuits (for example validation seeds 3 and 6 as
-real calibration examples). A backend name starting with "fake_" runs
-locally on the packaged snapshot, with no IBM account needed.
+Output (in results/real_device/ unless --out is given):
+    real_device_results_<backend>_<job_id>.csv   one row per circuit
+    counts_<backend>_<job_id>.json               raw counts of every executed circuit
+    manifest_<backend>_<job_id>.json             run settings and provenance
 """
 
 import argparse
 import csv
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from qiskit.quantum_info import SparsePauliOp, Statevector
@@ -37,109 +40,120 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect_data import make_circuit  # noqa: E402
 from zne_baseline import extrapolate, fold  # noqa: E402
 
-
-OUTPUT = Path(__file__).resolve().parents[1] / "results" / "real_device"
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "results" / "real_device"
 QUBITS = (2, 4, 6, 8)
 LAYERS = (2, 4, 8)
-TEST_SEEDS = (10, 18)  # from data/manifest.json split_seeds.test
-SHOTS = 1024
+SPLITS = json.loads((ROOT / "data" / "manifest.json").read_text())["split_seeds"]
+DEFAULT_SEEDS = SPLITS["test"] + SPLITS["validation"]  # [10, 18, 3, 6]
+SHOTS = 1024  # the models are trained on 1024 shots; keep it
+
+
+def get_backend(name):
+    if name.startswith("fake_"):
+        return FakeProviderForBackendV2().backend(name), True
+    service = QiskitRuntimeService()
+    if name == "auto":
+        return service.least_busy(operational=True, simulator=False, min_num_qubits=max(QUBITS)), False
+    return service.backend(name), False
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", default="ibm_fez")
-    parser.add_argument("--seeds", type=int, nargs="+", default=list(TEST_SEEDS))
-    parser.add_argument("--zne", action="store_true")
+    parser.add_argument("--backend", default="auto", help="ibm_<name>, fake_<name>, or auto (least busy)")
+    parser.add_argument("--seeds", type=int, nargs="+", default=DEFAULT_SEEDS)
+    parser.add_argument("--no-zne", action="store_true", help="skip the folded copies (3x fewer circuits)")
+    parser.add_argument("--out", type=Path, default=OUTPUT)
+    parser.add_argument("--yes", action="store_true", help="do not ask before sending to hardware")
     args = parser.parse_args()
-    backend_name = args.backend
-    scales = (1, 3, 5) if args.zne else (1,)
+    scales = (1,) if args.no_zne else (1, 3, 5)
 
-    if backend_name.startswith("fake_"):
-        backend = FakeProviderForBackendV2().backend(backend_name)
-    else:
-        backend = QiskitRuntimeService().backend(backend_name)
+    backend, local = get_backend(args.backend)
+    backend_name = backend.name
     properties = backend.properties()
 
     specs = [(qubits, layers, seed) for qubits in QUBITS for layers in LAYERS for seed in args.seeds]
-
-    circuits, idealvals, features_list = [], [], []
+    circuits, ideals, features_list = [], [], []
     for qubits, layers, seed in specs:
         circuit, features = make_circuit(qubits, layers, seed)
         observable = SparsePauliOp("I" * (qubits - 1) + "Z")
-        ideal = float(Statevector.from_instruction(circuit).expectation_value(observable).real)
-        circuits.extend(fold(circuit, scale) for scale in scales)
-        idealvals.append(ideal)
+        ideals.append(float(Statevector.from_instruction(circuit).expectation_value(observable).real))
         features_list.append(features)
+        circuits.extend(fold(circuit, scale) for scale in scales)
 
-    print(f"Prepared {len(circuits)} circuits (qubits={list(QUBITS)}) for backend {backend_name}.")
-    print(f"Backend status: {backend.status()}")
+    split_of = {seed: split for split, seeds in SPLITS.items() for seed in seeds}
+    print(f"Пристрій: {backend_name} ({backend.num_qubits} кубітів, {'локально' if local else 'IBM'})")
+    print(f"Схем: {len(specs)} (seed {args.seeds}), масштаби шуму {list(scales)}, "
+          f"разом {len(circuits)} запусків по {SHOTS} shots")
+    if not local:
+        print(f"Задач у черзі: {backend.status().pending_jobs}")
+        if not args.yes and input("Відправити на пристрій? [y/N] ").strip().lower() != "y":
+            sys.exit("Скасовано.")
 
-    pm = generate_preset_pass_manager(backend=backend, optimization_level=1)
-    isa_circuits = pm.run(circuits)
-
-    sampler = Sampler(mode=backend)
-    job = sampler.run(isa_circuits, shots=SHOTS)
-    print(f"Submitted job_id={job.job_id()}. Waiting for result...")
+    pass_manager = generate_preset_pass_manager(backend=backend, optimization_level=1)
+    isa_circuits = pass_manager.run(circuits)
+    job = Sampler(mode=backend).run(isa_circuits, shots=SHOTS)
+    job_id = job.job_id()
+    print(f"job_id={job_id}, чекаємо результат...")
     result = job.result()
+    finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    rows = []
+    quantum_seconds = None
+    try:
+        quantum_seconds = job.usage()
+    except Exception:  # noqa: BLE001
+        pass
+
+    rows, raw_counts = [], {}
     for index, (qubits, layers, seed) in enumerate(specs):
+        circuit_id = f"q{qubits}_l{layers}_s{seed:02d}"
         values, ones = [], []
-        for j in range(len(scales)):
+        for j, scale in enumerate(scales):
             counts = result[len(scales) * index + j].data.meas.get_counts()
             assert sum(counts.values()) == SHOTS
+            raw_counts[f"{circuit_id}_x{scale}"] = counts
+            # Qiskit shows logical qubit 0 at the right end of each bit string.
             ones.append(sum(count for bits, count in counts.items() if bits[-1] == "1"))
             values.append(1 - 2 * ones[-1] / SHOTS)
-        z0_ones, noisy = ones[0], values[0]
-        ideal = idealvals[index]
+        ideal, noisy = ideals[index], values[0]
         zne = {}
-        if args.zne:
+        if len(scales) == 3:
             linear, richardson = extrapolate(values)
             zne = {"z0_scale3": values[1], "z0_scale5": values[2],
                    "zne_linear": linear, "zne_richardson": richardson}
         rows.append({
-            "circuit_id": f"q{qubits}_l{layers}_s{seed:02d}",
-            "qubits": qubits, "layers": layers, "seed": seed,
+            "circuit_id": circuit_id, "qubits": qubits, "layers": layers, "seed": seed,
+            "seed_split": split_of.get(seed, "other"),
             **features_list[index],
             "backend": backend_name,
-            "backend_version": properties.backend_version if properties else None,
+            "backend_version": getattr(properties, "backend_version", None) if properties else None,
             "calibration_time": properties.last_update_date.isoformat() if properties else None,
-            "job_id": job.job_id(),
-            "shots": SHOTS,
-            "z0_ones": z0_ones,
-            "ideal_z0": ideal,
-            "noisy_z0": noisy,
-            "delta": ideal - noisy,
+            "job_id": job_id, "shots": SHOTS, "z0_ones": ones[0],
+            "ideal_z0": ideal, "noisy_z0": noisy, "delta": ideal - noisy,
             **zne,
         })
 
-    suffix = "" if (list(args.seeds) == list(TEST_SEEDS) and not args.zne) else "_" + "_".join(
-        [f"s{seed}" for seed in args.seeds] + (["zne"] if args.zne else []))
-    csv_path = OUTPUT / f"real_device_test_results_{backend_name}{suffix}.csv"
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = f"{backend_name}_{job_id}"
+    csv_path = args.out / f"real_device_results_{stem}.csv"
     with csv_path.open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys(), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-
-    manifest_path = OUTPUT / f"manifest_{backend_name}{suffix}.json"
+    (args.out / f"counts_{stem}.json").write_text(json.dumps(raw_counts, sort_keys=True) + "\n")
     manifest = {
-        "backend": backend_name,
-        "job_id": job.job_id(),
-        "qubits": list(QUBITS),
-        "layers": list(LAYERS),
-        "seeds": list(args.seeds),
-        "zne_scales": list(scales),
-        "shots": SHOTS,
-        "n_circuits": len(rows),
+        "backend": backend_name, "local_fake_backend": local, "job_id": job_id,
+        "finished_utc": finished, "quantum_seconds": quantum_seconds,
+        "qubits": list(QUBITS), "layers": list(LAYERS), "seeds": list(args.seeds),
+        "zne_scales": list(scales), "shots": SHOTS, "n_circuits": len(rows),
+        "n_executions": len(circuits), "transpile_optimization_level": 1,
     }
-    with manifest_path.open("w") as file:
-        json.dump(manifest, file, indent=2)
+    (args.out / f"manifest_{stem}.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
-    print(f"\nSaved {len(rows)} real-device rows to {csv_path}")
-    for row in rows:
-        print(f"  {row['circuit_id']}: ideal={row['ideal_z0']:+.4f} noisy={row['noisy_z0']:+.4f} "
-              f"delta={row['delta']:+.4f}")
+    raw = sum(abs(row["delta"]) for row in rows) / len(rows)
+    print(f"\nЗбережено {len(rows)} рядків: {csv_path}")
+    print(f"MAE без корекції: {raw:.4f}. Кореляція з еталоном перевіряється в аналізі.")
+    print("Далі: uv run --group analysis experiments/analyze_real_device.py")
 
 
 if __name__ == "__main__":

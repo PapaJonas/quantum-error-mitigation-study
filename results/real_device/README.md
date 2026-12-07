@@ -56,15 +56,49 @@ MAE покращилась на **13.6%** (краще на 16 з 24 схем), �
 "Лише симуляція" тут це XGBoost із розширеного датасету з профілем `fake_fez` або `fake_kingston`.
 Схем лише 24, тому довірчі інтервали широкі (дивись ноутбук).
 
-## Як повторити, коли буде доступ
+## Коли буде новий ключ: 3 кроки
 
-Пробний акаунт IBM Cloud, через який ми запускали ці задачі, станом на 7 грудня 2026 призупинено
-(trial закінчився), тому нових запусків ми не робили. Скрипт уже готовий і перевірений локально:
+Станом на 7 грудня 2026 старий пробний акаунт IBM Cloud призупинено, тому нових запусків немає.
+Усе інше готове і перевірене локально (на копіях пристроїв `fake_fez` і `fake_torino`).
+
+**1. Зберегти ключ і перевірити доступ.** Ключ вводиться приховано і зберігається в
+`~/.qiskit/`, не в репозиторії.
 
 ```
-uv run experiments/real_device_validation.py --backend ibm_fez --zne --seeds 10 18 3 6
-uv run experiments/real_device_validation.py --backend fake_fez --zne   # локальна перевірка
+uv run --group analysis experiments/ibm_setup.py
 ```
 
-`--zne` додає згорнуті копії схем для порівняння ZNE і ML на залізі, `--seeds` додає схеми
-(наприклад, validation seed 3 і 6 як реальні калібрувальні приклади).
+Скрипт покаже доступні пристрої і чергу. Якщо він пише, що немає instance, створіть безкоштовний
+instance (Open plan) на https://quantum.cloud.ibm.com/instances і запустіть знову.
+
+**2. Запустити схеми на пристрої.** Один job: 48 схем (тестові seed 10 і 18 плюс seed 3 і 6 для
+калібрування) × 3 рівні шуму для ZNE = 144 запуски по 1024 shots. Перед відправкою скрипт
+показує план і питає підтвердження.
+
+```
+uv run --group analysis experiments/real_device_validation.py                    # найменш завантажений пристрій
+uv run --group analysis experiments/real_device_validation.py --backend ibm_fez  # або конкретний
+```
+
+Результат: `real_device_results_<пристрій>_<job>.csv`, сирі лічильники `counts_*.json` і
+`manifest_*.json` у цій папці. Старі файли не перезаписуються.
+
+**3. Перерахувати результати.**
+
+```
+uv run --group analysis experiments/analyze_real_device.py
+uv run --group analysis python -m nbconvert --to notebook --execute --inplace notebooks/final_models.ipynb
+```
+
+Аналіз сам бере всі запуски з цієї папки (і нові, і старі) і порівнює: без корекції, модель лише із
+симуляції, ZNE на залізі, калібрування на seed 3 і 6. Для пристрою, якого немає в датасеті,
+навчальні дані з його знімком калібрування симулюються автоматично. Готові числа з'являться в
+[`summary.md`](summary.md), таблиця і графік у `results/final/real_device_methods.*`. Їх треба
+перенести у фінальний звіт (розділ «Відповідь») і в слайд «Реальні пристрої».
+
+Перевірка без акаунта (нічого не відправляє в IBM):
+
+```
+uv run --group analysis experiments/real_device_validation.py --backend fake_fez --out /tmp/dryrun
+uv run --group analysis experiments/analyze_real_device.py --runs /tmp/dryrun --out /tmp/dryrun
+```

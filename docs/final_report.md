@@ -50,10 +50,9 @@
 | Пункт | Стан |
 | --- | --- |
 | Порівняння з ZNE | Зроблено: 180 і 1 140 тестових прикладів |
-| Порівняння з Haiqu | Не зроблено: ми не мали доступу до їхнього SDK |
 | Час роботи моделі | Зроблено: `results/final/inference_time.csv`, `results/zne/timing.csv` |
 | Протокол проти shot noise | Не знадобився: причиною була не shot noise, а відсутня ознака. Межу shot noise тепер рахуємо явно |
-| Більше запусків на залізі | Не зроблено: пробний акаунт IBM Cloud призупинено. Скрипт готовий і перевірений локально |
+| Більше запусків на залізі | Чекає на новий ключ IBM. Збір і аналіз готові й перевірені локально, дивись нижче |
 
 ## Обмеження
 
@@ -74,10 +73,19 @@ uv run --group analysis experiments/demo.py                 # демо на од
 uv run --group analysis experiments/demo.py --noise fake_fez --all
 ```
 
-Нові запуски на залізі (потрібен активний акаунт IBM Quantum):
+## Що лишилось: запуски на реальному пристрої
+
+Порівняння з Haiqu ми не робимо: як бейзлайн використовуємо ZNE. Єдине, що лишилось, це нові
+запуски на залізі, коли буде новий ключ IBM. Це три команди (деталі в
+[`results/real_device/README.md`](../results/real_device/README.md#коли-буде-новий-ключ-3-кроки)):
 
 ```
-uv run experiments/real_device_validation.py --backend ibm_fez --zne --seeds 10 18 3 6
+uv run --group analysis experiments/ibm_setup.py               # зберегти ключ, перевірити доступ
+uv run --group analysis experiments/real_device_validation.py  # 144 запуски, один job
+uv run --group analysis experiments/analyze_real_device.py     # усі таблиці й графік заново
 ```
+
+Після цього перенести числа з `results/real_device/summary.md` у таблицю «Відповідь» вище і у
+слайд «Реальні пристрої».
 
 Презентація: окремий файл слайдів (фінальна презентація).
