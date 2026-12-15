@@ -11,8 +11,9 @@ for large runs):
   3. ZNE linear and Richardson, when the run has folded copies (--zne),
   4. calibration on real circuits: a linear fit ideal ~ a * noisy + b learned
      on the job's non-test seeds (3 and 6 by default, 100 to 119 for large
-     runs). Old runs have only test seeds; there it is fitted on one test seed
-     and checked on the other.
+     runs). A job with test seeds only uses the calibration circuits that the
+     same device ran on the same day. Old runs have none; there the line is
+     fitted on one test seed and checked on the other.
 
 Runs with saved raw counts also give Z of every other qubit. Those values are
 compared in a second table (no simulation model there: it is trained on qubit 0).
@@ -179,8 +180,23 @@ def bootstrap_ci(errors, rng, n=5000):
     return np.percentile(means, [2.5, 97.5])
 
 
-def calibration_errors(job):
+def same_day(runs, job):
+    """Calibration circuits from other jobs of the same device with the same calibration day."""
+    day = runs["calibration_time"].str[:10] == job["calibration_time"].iloc[0][:10]
+    return runs[(runs["backend"] == job["backend"].iloc[0]) & day & ~is_test(runs["seed"])]
+
+
+def change_ci(errors, raw, n=5000):
+    """95% interval of the relative change; both methods are resampled on the same circuits."""
+    errors, raw = np.asarray(errors), np.asarray(raw)
+    picks = np.random.default_rng(1).integers(len(raw), size=(n, len(raw)))
+    return np.percentile(errors[picks].mean(axis=1) / raw[picks].mean(axis=1) - 1, [2.5, 97.5])
+
+
+def calibration_errors(job, spare=None):
     test, calib = job[is_test(job["seed"])], job[~is_test(job["seed"])]
+    if not len(calib) and spare is not None:
+        calib = spare
     if len(calib):
         fit = LinearRegression().fit(calib[["noisy_z0"]], calib["ideal_z0"])
         return (test["ideal_z0"] - fit.predict(test[["noisy_z0"]])).abs(), f"схем: {len(calib)}, seed {', '.join(map(str, sorted(set(calib['seed']))))}"
@@ -216,15 +232,16 @@ def all_qubits(folder):
             if len(counts) < len(state["tasks"]):
                 continue  # this run is not finished yet
             exact, measured, _ = measured_values(state, counts)
-            backend, job_id = state["label"], state["run_id"]
+            backend, job_id, day = state["label"], state["run_id"], state["calibration_time"]
         else:
             manifest = json.loads((path.parent / path.name.replace("counts_", "manifest_")).read_text())
             exact, measured = ibm_values(counts)
             backend, job_id = manifest["backend"], manifest["job_id"]
+            day = manifest["finished_utc"]
         for (qubits, layers, seed), ideal in exact.items():
             by_scale = [measured.get((qubits, layers, seed, scale)) for scale in (1, 3, 5)]
             for q in range(qubits):
-                row = {"backend": backend, "job_id": job_id, "qubits": qubits, "layers": layers, "seed": seed,
+                row = {"backend": backend, "job_id": job_id, "calibration_time": day, "qubits": qubits, "layers": layers, "seed": seed,
                        "qubit": q, "ideal_z0": ideal[q], "noisy_z0": by_scale[0][q]}
                 if all(by_scale):
                     row["zne_linear"], row["zne_richardson"] = extrapolate([z[q] for z in by_scale])
@@ -245,7 +262,7 @@ def analyze_all_qubits(folder):
         if "zne_linear" in test and test["zne_linear"].notna().all():
             errors["zne_linear"] = (test["zne_linear"] - test["ideal_z0"]).abs()
             errors["zne_richardson"] = (test["zne_richardson"] - test["ideal_z0"]).abs()
-        errors["calibration"], _ = calibration_errors(job)
+        errors["calibration"], _ = calibration_errors(job, same_day(values, job))
         for key, err in errors.items():
             circuits = err.groupby([test["qubits"], test["layers"], test["seed"]]).agg(["sum", "count"]).to_numpy()
             picks = circuits[rng.integers(len(circuits), size=(5000, len(circuits)))].sum(axis=1)
@@ -294,14 +311,16 @@ def analyze(make_model=default_model, runs=RUNS, out=FINAL, summary_md=RUNS / "s
         if "zne_linear" in test and test["zne_linear"].notna().all():
             errors["zne_linear"] = (test["zne_linear"] - test["ideal_z0"]).abs()
             errors["zne_richardson"] = (test["zne_richardson"] - test["ideal_z0"]).abs()
-        errors["calibration"], calib_note = calibration_errors(job)
+        errors["calibration"], calib_note = calibration_errors(job, same_day(runs, job))
         corr = float(test["ideal_z0"].corr(test["noisy_z0"]))
         for key, err in errors.items():
             low, high = bootstrap_ci(err, rng)
+            change_low, change_high = change_ci(err, errors["raw"])
             rows.append({
                 "backend": backend, "job_id": job_id, "calibration_time": job["calibration_time"].iloc[0],
                 "method_key": key, "method": METHOD_NAMES[key], "n_test": len(err), "MAE": err.mean(),
                 "CI95 low": low, "CI95 high": high, "vs raw": err.mean() / errors["raw"].mean() - 1,
+                "vs raw low": change_low, "vs raw high": change_high,
                 "better on": "" if key == "raw" else f"{int((err < errors['raw']).sum())}/{len(err)}",
                 "shot_noise_floor": shot_floor(test), "corr_ideal_noisy": corr,
                 "sim_profile": f"{profile} ({note})", "calibration_from": calib_note,
@@ -358,7 +377,8 @@ def write_summary(table, every, path):
                   f"Межа shot noise: {first['shot_noise_floor']:.3f}.", "",
                   "| Метод | MAE | Зміна | Краще на |", "| --- | ---: | ---: | ---: |"]
         for _, row in part.iterrows():
-            change = "" if row["method_key"] == "raw" else f"{row['vs raw']:+.0%}"
+            change = "" if row["method_key"] == "raw" else (
+                f"{row['vs raw']:+.0%} ({row['vs raw low']:+.0%}..{row['vs raw high']:+.0%})")
             lines.append(f"| {row['method']} | {row['MAE']:.4f} ({row['CI95 low']:.3f}..{row['CI95 high']:.3f}) "
                          f"| {change} | {row['better on']} |")
         lines.append("")

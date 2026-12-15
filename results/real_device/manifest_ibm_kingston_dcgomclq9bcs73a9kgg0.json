@@ -1,0 +1,33 @@
+{
+  "backend": "ibm_kingston",
+  "local_fake_backend": false,
+  "job_id": "dcgomclq9bcs73a9kgg0",
+  "finished_utc": "2026-12-15T19:14:55+00:00",
+  "quantum_seconds": 42,
+  "qubits": [
+    2,
+    4,
+    6,
+    8
+  ],
+  "layers": [
+    2,
+    4,
+    8
+  ],
+  "seeds": [
+    10,
+    18,
+    3,
+    6
+  ],
+  "zne_scales": [
+    1,
+    3,
+    5
+  ],
+  "shots": 1024,
+  "n_circuits": 48,
+  "n_executions": 144,
+  "transpile_optimization_level": 1
+}
