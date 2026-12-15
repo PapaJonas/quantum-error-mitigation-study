@@ -1,5 +1,7 @@
 # ZNE проти ML-виправлення на тестовому наборі
 
+Тут лише симуляція. ZNE на реальних пристроях: [`../real_device/`](../real_device/README.md).
+
 Ми порівнюємо Random Forest з блокнота `notebooks/eda_baseline_models.ipynb` з класичним методом zero-noise extrapolation (ZNE). Усе рахується на тих самих 180 тестових рядках (seed 10 і 18 з `data/manifest.json`): 24 схеми × 8 профілів шуму, для Fake Lagos і Fake Nairobi тільки до 6 кубітів. Усе це симуляція Qiskit Aer, реального пристрою тут немає. Код: [`experiments/zne_baseline.py`](../../experiments/zne_baseline.py).
 
 ## Головне: великий тест (1 140 прикладів)

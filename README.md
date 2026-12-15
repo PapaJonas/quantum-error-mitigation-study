@@ -4,7 +4,7 @@
 Команда: Данило Куриляк і Василь Сольчаник. Менторка: Марта Сумик.
 
 [Пропозиція (PDF)](docs/proposal.pdf) · [Звіт до мідтерму](docs/midterm_progress.md) ·
-**[Фінальний звіт](docs/final_report.md)**
+**[Фінальний звіт](docs/final_report.md)** · **[Повний опис з усіма деталями](docs/full_description.md)**
 
 ## Питання
 

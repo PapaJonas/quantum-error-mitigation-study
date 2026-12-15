@@ -316,13 +316,18 @@ def analyze(make_model=default_model, runs=RUNS, out=FINAL, summary_md=RUNS / "s
         for key, err in errors.items():
             low, high = bootstrap_ci(err, rng)
             change_low, change_high = change_ci(err, errors["raw"])
+            versus = ""
+            if key == "calibration" and "zne_linear" in errors:
+                zne = errors["zne_linear"]
+                low_z, high_z = change_ci(err, zne)
+                versus = f"{err.mean() / zne.mean() - 1:+.0%} ({low_z:+.0%}..{high_z:+.0%})"
             rows.append({
                 "backend": backend, "job_id": job_id, "calibration_time": job["calibration_time"].iloc[0],
                 "method_key": key, "method": METHOD_NAMES[key], "n_test": len(err), "MAE": err.mean(),
                 "CI95 low": low, "CI95 high": high, "vs raw": err.mean() / errors["raw"].mean() - 1,
                 "vs raw low": change_low, "vs raw high": change_high,
                 "better on": "" if key == "raw" else f"{int((err < errors['raw']).sum())}/{len(err)}",
-                "shot_noise_floor": shot_floor(test), "corr_ideal_noisy": corr,
+                "vs ZNE": versus, "shot_noise_floor": shot_floor(test), "corr_ideal_noisy": corr,
                 "sim_profile": f"{profile} ({note})", "calibration_from": calib_note,
             })
     table = pd.DataFrame(rows)
@@ -381,6 +386,9 @@ def write_summary(table, every, path):
                 f"{row['vs raw']:+.0%} ({row['vs raw low']:+.0%}..{row['vs raw high']:+.0%})")
             lines.append(f"| {row['method']} | {row['MAE']:.4f} ({row['CI95 low']:.3f}..{row['CI95 high']:.3f}) "
                          f"| {change} | {row['better on']} |")
+        versus = part["vs ZNE"].iloc[-1]
+        if versus:
+            lines += ["", f"Похибка калібрування проти лінійної ZNE на тих самих схемах: {versus}."]
         lines.append("")
     if len(every):
         lines += ["## Усі кубіти", "",
