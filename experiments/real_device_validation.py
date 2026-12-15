@@ -49,10 +49,10 @@ DEFAULT_SEEDS = SPLITS["test"] + SPLITS["validation"]  # [10, 18, 3, 6]
 SHOTS = 1024  # the models are trained on 1024 shots; keep it
 
 
-def get_backend(name):
+def get_backend(name, account=None):
     if name.startswith("fake_"):
         return FakeProviderForBackendV2().backend(name), True
-    service = QiskitRuntimeService()
+    service = QiskitRuntimeService(name=account) if account else QiskitRuntimeService()
     if name == "auto":
         return service.least_busy(operational=True, simulator=False, min_num_qubits=max(QUBITS)), False
     return service.backend(name), False
@@ -64,11 +64,13 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=DEFAULT_SEEDS)
     parser.add_argument("--no-zne", action="store_true", help="skip the folded copies (3x fewer circuits)")
     parser.add_argument("--out", type=Path, default=OUTPUT)
+    parser.add_argument("--account", help="name of a saved account, if not the default one")
+    parser.add_argument("--job", help="id of a job already sent with the same options: only fetch its results")
     parser.add_argument("--yes", action="store_true", help="do not ask before sending to hardware")
     args = parser.parse_args()
     scales = (1,) if args.no_zne else (1, 3, 5)
 
-    backend, local = get_backend(args.backend)
+    backend, local = get_backend(args.backend, args.account)
     backend_name = backend.name
     properties = backend.properties()
 
@@ -87,12 +89,12 @@ def main():
           f"разом {len(circuits)} запусків по {SHOTS} shots")
     if not local:
         print(f"Задач у черзі: {backend.status().pending_jobs}")
-        if not args.yes and input("Відправити на пристрій? [y/N] ").strip().lower() != "y":
+        if not args.yes and not args.job and input("Відправити на пристрій? [y/N] ").strip().lower() != "y":
             sys.exit("Скасовано.")
 
     pass_manager = generate_preset_pass_manager(backend=backend, optimization_level=1)
     isa_circuits = pass_manager.run(circuits)
-    job = Sampler(mode=backend).run(isa_circuits, shots=SHOTS)
+    job = backend.service.job(args.job) if args.job else Sampler(mode=backend).run(isa_circuits, shots=SHOTS)
     job_id = job.job_id()
     print(f"job_id={job_id}, чекаємо результат...")
     result = job.result()

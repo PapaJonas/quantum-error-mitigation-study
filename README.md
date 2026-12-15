@@ -25,7 +25,7 @@ MAE до точного значення. Модель працює менше �
 змінилось після мідтерму: [фінальний звіт](docs/final_report.md).
 
 На `iqm_emerald` калібрування на реальних схемах не допомогло (+11%): похибка там дуже різна на
-різних кубітах. Запуск на Rigetti ще в черзі. Деталі:
+різних кубітах. На Rigetti модель із симуляції дала −13%, лінійна ZNE −18%. Деталі:
 [реальні пристрої](results/real_device/README.md).
 
 ## Де що лежить
@@ -35,7 +35,7 @@ MAE до точного значення. Модель працює менше �
 | [`data/`](data/README.md) | основний датасет (1 800), [`data/extended/`](data/extended/README.md) розширений (11 400), [`data/raw/`](data/raw/README.md) два великі (Git LFS) |
 | [`notebooks/`](notebooks/) | `final_models.ipynb` (головний), два ноутбуки великих датасетів, ноутбук мідтерму |
 | [`results/zne/`](results/zne/README.md) | порівняння з ZNE і час роботи |
-| [`results/real_device/`](results/real_device/README.md) | запуски на `ibm_fez`, `ibm_kingston` та `iqm_emerald` |
+| [`results/real_device/`](results/real_device/README.md) | запуски на IBM, IQM та Rigetti |
 | [`results/final/`](results/final/) | таблиці й графіки для звіту та презентації |
 | [`experiments/`](experiments/) | збір даних, ZNE, запуск на залізі, `demo.py` |
 
