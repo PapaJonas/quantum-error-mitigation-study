@@ -20,3 +20,6 @@ analysis = [
     "seaborn>=0.13.2",
     "xgboost>=3.4.1",
 ]
+openquantum = [
+    "openquantum-sdk>=1.2.3",
+]

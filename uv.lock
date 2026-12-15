@@ -1708,6 +1708,18 @@ parser = [
 ]
 
 [[package]]
+name = "openquantum-sdk"
+version = "1.2.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0f/a6/d8b862f131b050b6f721ec1e8cf4f601347628dd9cbaa988f066caff3988/openquantum_sdk-1.2.3.tar.gz", hash = "sha256:f69f961c37d6a00279f82c6fb8f3d06b3fc4b331ad876884253a4c6a476560eb", size = 71224, upload-time = "2026-12-01T19:36:06.211Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/62/ebc12230ef3710d939da86cbcd9b2ad960988d94e570b49d65d33cf0114c/openquantum_sdk-1.2.3-py3-none-any.whl", hash = "sha256:acf0f8fd6d1670b43bd22459c4eb87143ee852072efe01ab8d33664ccfa40eac", size = 55698, upload-time = "2026-12-01T19:36:05.36Z" },
+]
+
+[[package]]
 name = "orjson"
 version = "3.13.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2589,6 +2601,9 @@ analysis = [
     { name = "seaborn" },
     { name = "xgboost" },
 ]
+openquantum = [
+    { name = "openquantum-sdk" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -2609,6 +2624,7 @@ analysis = [
     { name = "seaborn", specifier = ">=0.13.2" },
     { name = "xgboost", specifier = ">=3.4.1" },
 ]
+openquantum = [{ name = "openquantum-sdk", specifier = ">=1.2.3" }]
 
 [[package]]
 name = "referencing"
